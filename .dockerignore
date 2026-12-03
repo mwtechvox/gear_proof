@@ -1,0 +1,8 @@
+.env
+.git
+.venv
+backend/media
+backend/staticfiles
+**/__pycache__
+frontend/node_modules
+frontend/dist

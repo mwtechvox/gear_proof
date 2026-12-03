@@ -1,0 +1,20 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-primary: #e97419;
+  --color-navy: #172033;
+  --color-border: #e5e8ed;
+  --color-muted: #667085;
+  --color-surface: #f8f9fb;
+}
+
+body { margin: 0; background: var(--color-surface); color: #20242c; font-family: Inter, system-ui, sans-serif; }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+input, select, textarea { outline-color: var(--color-primary); }
+
+@keyframes toast-enter { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes toast-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.toast-surface { animation: toast-enter 320ms ease-out both; }
+.toast-progress { transform-origin: left center; animation: toast-countdown linear forwards; }
+@media (prefers-reduced-motion: reduce) { .toast-surface, .toast-progress { animation: none; } }
