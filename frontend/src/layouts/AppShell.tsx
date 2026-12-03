@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
-import { Bell, LayoutDashboard, Menu, Truck, Package, ClipboardList, Gauge, Wrench, History, LogOut, X } from 'lucide-react'
+import { Bell, LayoutDashboard, Menu, Truck, Package, ClipboardList, Gauge, Wrench, History, LogOut, X, TriangleAlert } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
 import { get, post } from '../lib/api'
 
@@ -29,11 +29,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
     ...(mine ? [
       { to: '/equipment', label: 'Миний техник', icon: Truck },
       { to: '/requests', label: 'Сэлбэгийн хүсэлт', icon: ClipboardList },
+      { to: '/claims', label: 'Эвдрэл', icon: TriangleAlert },
       { to: '/meters', label: 'Мотоцаг', icon: Gauge },
       { to: '/work', label: 'Засвар, үзлэг', icon: Wrench },
     ] : [
       { to: '/parts', label: 'Миний сэлбэг', icon: Package },
       { to: '/requests', label: 'Уурхайн хүсэлтүүд', icon: ClipboardList },
+      { to: '/claims', label: 'Эвдрэл', icon: TriangleAlert },
       { to: '/supplied', label: 'Нийлүүлсэн түүх', icon: History },
     ]),
   ]

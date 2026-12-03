@@ -4,6 +4,7 @@ import AppShell from './layouts/AppShell'
 import Dashboard from './pages/Dashboard'
 import SignInPage from './pages/SignIn'
 import { EquipmentPage, MetersPage, RequestsPage, SupplierPartsPage, SuppliedPage, WorkPage } from './features/workflow/Pages'
+import { ClaimsPage } from './features/workflow/ClaimsPage'
 
 function Portal() {
   const { user, loading } = useAuth()
@@ -17,6 +18,7 @@ function Portal() {
     <Route path="/equipment" element={mine ? <EquipmentPage /> : <Navigate to="/" replace />} />
     <Route path="/parts" element={!mine ? <SupplierPartsPage /> : <Navigate to="/" replace />} />
     <Route path="/requests" element={<RequestsPage />} />
+    <Route path="/claims" element={<ClaimsPage />} />
     <Route path="/meters" element={mine ? <MetersPage /> : <Navigate to="/" replace />} />
     <Route path="/work" element={mine ? <WorkPage /> : <Navigate to="/" replace />} />
     <Route path="/supplied" element={!mine ? <SuppliedPage /> : <Navigate to="/" replace />} />

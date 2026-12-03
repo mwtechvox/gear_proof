@@ -162,9 +162,34 @@ class SupplierOffer(models.Model):
 class OfferNotification(models.Model):
     OFFER = 'OFFER'
     SELECTED = 'SELECTED'
+    CLAIM = 'CLAIM'
+    DECISION = 'DECISION'
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    offer = models.ForeignKey(SupplierOffer, on_delete=models.CASCADE)
-    kind = models.CharField(max_length=8, choices=[(OFFER, 'Санал ирсэн'), (SELECTED, 'Санал сонгосон')], default=OFFER)
+    offer = models.ForeignKey(SupplierOffer, on_delete=models.CASCADE, null=True, blank=True)
+    claim = models.ForeignKey('claims.Claim', on_delete=models.CASCADE, null=True, blank=True)
+    kind = models.CharField(max_length=8, choices=[(OFFER, 'Санал ирсэн'), (SELECTED, 'Санал сонгосон'), (CLAIM, 'Эвдрэл'), (DECISION, 'Шийдвэр')], default=OFFER)
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(null=True, blank=True)
+
+
+class ProofRecord(models.Model):
+    INSTALL = 'INSTALL'
+    CLAIM = 'CLAIM'
+    DECISION = 'DECISION'
+    KIND_CHOICES = [(INSTALL, 'Холболт'), (CLAIM, 'Эвдрэл'), (DECISION, 'Шийдвэр')]
+
+    passport = models.ForeignKey(Passport, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=8, choices=KIND_CHOICES)
+    record_id = models.PositiveBigIntegerField()
+    snapshot = models.JSONField()
+    digest = models.CharField(max_length=64)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    chain_id = models.PositiveBigIntegerField(null=True, blank=True)
+    contract_address = models.CharField(max_length=42, blank=True)
+    relayer_address = models.CharField(max_length=42, blank=True)
+    tx_hash = models.CharField(max_length=66, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['kind', 'record_id'], name='one_proof_per_event')]

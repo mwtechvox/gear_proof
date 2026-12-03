@@ -29,3 +29,7 @@ To create actual organizations and user accounts, use `/admin/`. Create an
 `Organization`, Django `User`, and a `Membership` connecting them.
 
 To stop the stack without deleting data, run `docker compose down`.
+
+## Blockchain баримт
+
+`.env` дотор `CHAIN_ID=11155111`, Sepolia `CHAIN_RPC_URL`, test ETH-тэй relayer-ийн `CHAIN_RELAYER_PRIVATE_KEY`-г тохируулна. `contracts/ProofRegistry.sol` гэрээг Sepolia-д deploy хийгээд хаягийг `CHAIN_CONTRACT_ADDRESS`-д оруулна. Private key-г Git-д оруулахгүй. Дараа нь `docker compose exec backend python manage.py anchor_proofs` (development үед `.venv/bin/python manage.py anchor_proofs`) ажиллуулна. Энэ нь холболт, эвдрэл, шийдвэрийн SHA-256 hash-ийг гэрээнд бичнэ. UI нь transaction receipt, гэрээний хаяг, гэрээнд хадгалсан hash-ийг RPC-ээс шалгаж байж баталгаажсан гэж харуулна. RPC, wallet, гэрээ байхгүй үед бүртгэл зөвхөн системд хадгалагдаж `Сүлжээнд бичигдээгүй` төлөвтэй байна.

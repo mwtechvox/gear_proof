@@ -12,8 +12,10 @@ from rest_framework.views import APIView
 from apps.accounts.models import Organization
 from apps.accounts.permissions import member
 
-from .models import Equipment, Installation, Maintenance, MeterReading, OfferNotification, PartDefinition, PartRequest, Passport, SupplierOffer
+from .models import Equipment, Installation, Maintenance, MeterReading, OfferNotification, PartDefinition, PartRequest, Passport, ProofRecord, SupplierOffer
+from .proofs import record_proof
 from .serializers import equipment_info, equipment_meter
+from .views import save_file
 
 
 class SupplierPartInput(serializers.Serializer):
@@ -43,6 +45,13 @@ class OfferInput(serializers.Serializer):
 class SelectInput(serializers.Serializer):
     installed_on = serializers.DateField()
     meter_hours = serializers.IntegerField(min_value=0)
+    confirmed_serial = serializers.CharField(max_length=100)
+    label_photo = serializers.FileField()
+
+    def validate_label_photo(self, value):
+        if not value.content_type.startswith('image/'):
+            raise serializers.ValidationError('Серийн шошгын зураг оруулна уу.')
+        return value
 
 
 class MeterInput(serializers.Serializer):
@@ -158,13 +167,25 @@ class OfferNotifications(APIView):
     def get(self, request):
         member(request)
         items = OfferNotification.objects.filter(recipient=request.user).select_related(
-            'offer__supplier', 'offer__passport', 'offer__request__equipment__mine').order_by('-created_at')
-        return Response([{'id': item.id, 'request_id': item.offer.request_id,
-                          'url': f'/supplied?offer={item.offer_id}' if item.kind == OfferNotification.SELECTED else f'/requests?request={item.offer.request_id}',
-                          'message': (f'{item.offer.request.equipment.mine.name} · {item.offer.passport.part_name} сэлбэгийн таны саналыг сонгож техникт холболоо.'
-                                      if item.kind == OfferNotification.SELECTED else
-                                      f'{item.offer.supplier.name} · {item.offer.request.equipment.code} техникийн {item.offer.request.name} хүсэлтэд санал ирүүллээ.'),
-                          'created_at': item.created_at, 'read': item.read_at is not None} for item in items])
+            'offer__supplier', 'offer__passport', 'offer__request__equipment__mine',
+            'claim__passport__mine', 'claim__passport__supplier').order_by('-created_at')
+        result = []
+        for item in items:
+            if item.kind == OfferNotification.CLAIM:
+                message = f'{item.claim.passport.mine.name} · {item.claim.passport.part_name} сэлбэгийн эвдрэлийн хүсэлт ирлээ.'
+                url = f'/claims?claim={item.claim_id}'
+            elif item.kind == OfferNotification.DECISION:
+                message = f'{item.claim.passport.supplier.name} · {item.claim.passport.part_name} сэлбэгийн эвдрэлийн хүсэлтийг шийдвэрлэлээ.'
+                url = f'/claims?claim={item.claim_id}'
+            elif item.kind == OfferNotification.SELECTED:
+                message = f'{item.offer.request.equipment.mine.name} · {item.offer.passport.part_name} сэлбэгийн таны саналыг сонгож техникт холболоо.'
+                url = f'/supplied?offer={item.offer_id}'
+            else:
+                message = f'{item.offer.supplier.name} · {item.offer.request.equipment.code} техникийн {item.offer.request.name} хүсэлтэд санал ирүүллээ.'
+                url = f'/requests?request={item.offer.request_id}'
+            result.append({'id': item.id, 'url': url, 'message': message,
+                           'created_at': item.created_at, 'read': item.read_at is not None})
+        return Response(result)
 
 
 class ReadOfferNotification(APIView):
@@ -181,6 +202,7 @@ class ReadOfferNotification(APIView):
 
 class SelectOffer(APIView):
     permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
 
     @transaction.atomic
     def post(self, request, pk):
@@ -191,6 +213,8 @@ class SelectOffer(APIView):
         form = SelectInput(data=request.data)
         form.is_valid(raise_exception=True)
         data = form.validated_data
+        if data['confirmed_serial'] != passport.serial:
+            return Response({'detail': 'Шошгын серийн дугаар саналын сэлбэгтэй таарахгүй байна.'}, status=400)
         equipment = part_request.equipment
         latest = equipment.readings.order_by('-recorded_on', '-id').first()
         if data['installed_on'] > timezone.localdate() or (latest and (data['installed_on'] < latest.recorded_on or data['meter_hours'] < latest.meter_hours)):
@@ -204,10 +228,12 @@ class SelectOffer(APIView):
         offer.save(update_fields=['selected'])
         part_request.status = PartRequest.CONNECTED
         part_request.save(update_fields=['status'])
-        Installation.objects.create(passport=passport, equipment=equipment, installed_on=data['installed_on'],
-                                    meter_hours=data['meter_hours'], created_by=request.user)
+        evidence = save_file(passport, 'SERIAL_LABEL', data['label_photo'], request.user, equipment)
+        installation = Installation.objects.create(passport=passport, equipment=equipment, installed_on=data['installed_on'],
+                                                    meter_hours=data['meter_hours'], evidence=evidence, created_by=request.user)
         MeterReading.objects.create(passport=passport, equipment=equipment, recorded_on=data['installed_on'],
-                                    meter_hours=data['meter_hours'], created_by=request.user)
+                                    meter_hours=data['meter_hours'], evidence=evidence, created_by=request.user)
+        record_proof(ProofRecord.INSTALL, installation.id, passport, request.user)
         OfferNotification.objects.create(recipient=offer.created_by, offer=offer, kind=OfferNotification.SELECTED)
         return Response(request_info(part_request, mine))
 
@@ -300,7 +326,8 @@ class SuppliedHistory(APIView):
             latest = readings.order_by('-recorded_on', '-id').first()
             end_meter = installation.removed_meter_hours if installation.removed_meter_hours is not None else latest.meter_hours if latest else installation.meter_hours
             offer = SupplierOffer.objects.filter(passport=installation.passport, selected=True).first()
-            result.append({'serial': installation.passport.serial, 'part_name': installation.passport.part_name,
+            result.append({'passport_id': installation.passport_id, 'label_evidence_id': installation.evidence_id,
+                           'serial': installation.passport.serial, 'part_name': installation.passport.part_name,
                            'mine': installation.passport.mine.name if installation.passport.mine_id else '',
                            'equipment_code': installation.equipment.code, 'equipment_name': installation.equipment.name,
                            'installed_on': installation.installed_on.isoformat(), 'removed_on': installation.removed_on.isoformat() if installation.removed_on else None,

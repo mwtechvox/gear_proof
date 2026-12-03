@@ -2,6 +2,7 @@ from django.urls import path
 
 from . import views
 from . import workflow_views
+from . import proof_views
 
 urlpatterns = [
     path('supplier-parts/', workflow_views.SupplierParts.as_view()),
@@ -11,6 +12,8 @@ urlpatterns = [
     path('supplier-offers/<int:pk>/instructions/', workflow_views.OfferInstructions.as_view()),
     path('offer-notifications/', workflow_views.OfferNotifications.as_view()),
     path('offer-notifications/<int:pk>/read/', workflow_views.ReadOfferNotification.as_view()),
+    path('proofs/', proof_views.ProofList.as_view()),
+    path('proofs/<int:pk>/verify/', proof_views.VerifyProof.as_view()),
     path('meters/', workflow_views.Meters.as_view()),
     path('meters/<int:pk>/', workflow_views.AddMeter.as_view()),
     path('work/', workflow_views.Work.as_view()),

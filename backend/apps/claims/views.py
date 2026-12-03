@@ -8,7 +8,8 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import Organization
 from apps.accounts.permissions import member
-from apps.parts.models import MeterReading, Passport
+from apps.parts.models import MeterReading, OfferNotification, Passport, ProofRecord
+from apps.parts.proofs import record_proof
 from apps.parts.serializers import part_hours, pm_info, warranty_info
 from apps.parts.views import save_file
 
@@ -59,6 +60,10 @@ class ClaimList(APIView):
                                      assessment=assessment, created_by=request.user)
         MeterReading.objects.create(passport=passport, equipment=installation.equipment, recorded_on=data['failed_on'],
                                     meter_hours=data['meter_hours'], evidence=evidence, created_by=request.user)
+        record_proof(ProofRecord.CLAIM, claim.id, passport, request.user)
+        offer = passport.supplieroffer_set.filter(selected=True).first()
+        if offer:
+            OfferNotification.objects.create(recipient=offer.created_by, claim=claim, kind=OfferNotification.CLAIM)
         return Response(claim_info(claim), status=201)
 
 
@@ -72,9 +77,10 @@ class ClaimDetail(APIView):
 class ClaimDecision(APIView):
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, pk):
         org = member(request, Organization.SUPPLIER)
-        claim = get_object_or_404(Claim.objects.select_related('passport__mine', 'passport__supplier'), pk=pk, passport__supplier=org)
+        claim = get_object_or_404(Claim.objects.select_for_update().select_related('passport__mine', 'passport__supplier'), pk=pk, passport__supplier=org)
         if claim.status != Claim.SUBMITTED:
             return Response({'detail': 'Нэхэмжлэлийг аль хэдийн шийдвэрлэсэн байна.'}, status=400)
         form = DecisionInput(data=request.data)
@@ -84,4 +90,6 @@ class ClaimDecision(APIView):
         claim.decided_by = request.user
         claim.decided_at = timezone.now()
         claim.save(update_fields=['status', 'decision_reason', 'decided_by', 'decided_at'])
+        record_proof(ProofRecord.DECISION, claim.id, claim.passport, request.user)
+        OfferNotification.objects.create(recipient=claim.created_by, claim=claim, kind=OfferNotification.DECISION)
         return Response(claim_info(claim))
